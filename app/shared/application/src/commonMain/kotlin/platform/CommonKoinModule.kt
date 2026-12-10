@@ -482,8 +482,7 @@ private fun KoinApplication.otherModules(
                                 displayName = "LocalTorrent",
                                 parentCoroutineContext = coroutineScope.childScopeContext(),
                                 engineAvailability = (engine as? PikPakEngine)?.availability ?: flowOf(true),
-                                shareRatioLimitFlow = if (isPikPak) flowOf(0f)
-                                else settingsRepository.anitorrentConfig.flow.map { it.shareRatioLimit },
+                                shareRatioLimitFlow = flowOf(0f),
                             ),
                         )
                     }

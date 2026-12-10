@@ -71,8 +71,8 @@ enum class BackgroundBehavior {
 /**
  * 对哪些数据源过滤 HLS 插播广告 (`HlsManifestFilter`).
  *
- * 过滤要在起播前探测播放列表各段的时间戳, 可能含广告的播放列表因此晚 1-4 秒开播, 最多 8 秒.
- * 多数数据源没有插播广告, 不值得每次都等, 所以默认只对订阅标记过的数据源过滤.
+ * 过滤要在起播前探测播放列表各段的时间戳, 播放列表因此晚 1-4 秒开播, 最多 8 秒.
+ * 默认对所有数据源过滤.
  *
  * @see VideoScaffoldConfig.hlsAdFilteringMode
  */
@@ -224,11 +224,11 @@ data class VideoScaffoldConfig @SerializationOnly constructor(
 ) {
     /**
      * 实际生效的 [hlsAdFilteringMode]. 用户没有选过时, 在 6.2 关闭了过滤 ([enableHlsAdFiltering]) 的保持关闭,
-     * 其余使用 [HlsAdFilteringMode.SMART].
+     * 其余使用 [HlsAdFilteringMode.ALL].
      */
     val effectiveHlsAdFilteringMode: HlsAdFilteringMode
         get() = hlsAdFilteringMode
-            ?: if (enableHlsAdFiltering) HlsAdFilteringMode.SMART else HlsAdFilteringMode.OFF
+            ?: if (enableHlsAdFiltering) HlsAdFilteringMode.ALL else HlsAdFilteringMode.OFF
 
     /**
      * 应用新的可调倍速范围，并将依赖该范围的值限制在其中。

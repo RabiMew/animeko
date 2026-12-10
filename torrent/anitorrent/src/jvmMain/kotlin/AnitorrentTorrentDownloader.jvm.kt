@@ -44,6 +44,7 @@ internal fun TorrentDownloaderConfig.toSessionSettings(): session_settings_t {
         download_rate_limit = config.downloadRateLimitBytes
         upload_rate_limit = config.uploadRateLimitBytes
         share_ratio_limit = config.shareRatioLimit
+        active_seeds = 0
         connections_limit = 200
         listOf(
             "router.utorrent.com:6881",

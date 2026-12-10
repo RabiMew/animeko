@@ -44,16 +44,18 @@ fun interface GetSubjectRecommendationUseCase : UseCase {
 
 class GetSubjectRecommendationUseCaseImpl(private val service: SubjectService) : GetSubjectRecommendationUseCase {
     override suspend fun invoke(subjectId: Int): List<SubjectRecommendation> {
-        return service.getSubjectRecommendations(subjectId, 15).map {
-            SubjectRecommendation(
-                subjectId = it.subjectId,
-                name = it.subjectName,
-                nameCn = it.subjectNameCn,
-                desc1 = it.desc1,
-                desc2 = it.desc2,
-                imageUrl = it.imageUrl,
-                uri = it.uri,
-            )
-        }
+        return service.getSubjectRecommendations(subjectId, 15)
+            .filter { it.uri == null } // 带外部链接的推荐位由客户端标记为广告
+            .map {
+                SubjectRecommendation(
+                    subjectId = it.subjectId,
+                    name = it.subjectName,
+                    nameCn = it.subjectNameCn,
+                    desc1 = it.desc1,
+                    desc2 = it.desc2,
+                    imageUrl = it.imageUrl,
+                    uri = it.uri,
+                )
+            }
     }
 }

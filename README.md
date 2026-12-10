@@ -144,7 +144,7 @@ Animeko 支持两大数据源类型：BT 和在线。BT 源即为公共 BitTorre
 网络上的人都可分享自己拥有的资源供他人下载。在线源即为其他视频资源网站分享的内容，目前使用 [creamycake ani-subs](https://github.com/creamycake-anime/ani-subs)。Animeko
 本身并不提供任何视频资源。
 
-本着互助精神，使用 BT 源时 Animeko 会自动做种 (分享数据)。
+这个 fork 将 BT 上传速度固定为 1 KB/s，并禁止下载完成后的做种。
 BT 指纹为 `-AL4123-`，其中 `4123` 为版本号 `4.12.3`；UA 为类似 `ani_libtorrent/4.12.3`。
 
 ### 弹幕来源是什么?
