@@ -1,0 +1,208 @@
+name: Personal no-upload build
+
+on:
+  push:
+    branches:
+      - devin/1765427000-disable-bt-upload-ads
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-no-upload-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Write local properties
+        shell: bash
+        run: |
+          echo "ani.android.abis=arm64-v8a" >> local.properties
+          echo "kotlin.native.ignoreDisabledTargets=true" >> local.properties
+
+      - name: Get JBR
+        id: jbr
+        shell: cmd
+        env:
+          RUNNER_TOOL_CACHE: ${{ runner.tool_cache }}
+          JBR_URL: https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk_jcef-25.0.5.1-windows-x64-b635.117.tar.gz
+          JBR_CHECKSUM_URL: https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk_jcef-25.0.5.1-windows-x64-b635.117.tar.gz.checksum
+        run: python .github/workflows/download_jbr.py
+
+      - name: Setup JBR 25
+        uses: gmitch215/setup-java@6d2c5e1f82f180ae79f799f0ed6e3e5efb4e664d
+        with:
+          java-version: '25'
+          distribution: jdkfile
+          jdkFile: ${{ steps.jbr.outputs.jbrLocation }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Use JBR 25
+        shell: bash
+        run: echo "jvm.toolchain.version=25" >> local.properties
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          cache-disabled: true
+
+      - name: Update version name
+        timeout-minutes: 30
+        shell: bash
+        run: ./gradlew updateDevVersionNameFromGit --no-configuration-cache -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -Dorg.gradle.jvmargs=-Xmx4g --parallel
+
+      - name: Build Windows distribution (attempt 1)
+        id: build-windows-1
+        timeout-minutes: 180
+        shell: bash
+        continue-on-error: true
+        run: ./gradlew createReleaseDistributable -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DBoost_INCLUDE_DIR=C:/vcpkg/installed/x64-windows/include -Dorg.gradle.jvmargs=-Xmx4g --parallel
+
+      - name: Build Windows distribution (attempt 2)
+        timeout-minutes: 180
+        shell: bash
+        if: ${{ steps.build-windows-1.outcome == 'failure' }}
+        run: ./gradlew createReleaseDistributable -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DBoost_INCLUDE_DIR=C:/vcpkg/installed/x64-windows/include -Dorg.gradle.jvmargs=-Xmx4g --parallel
+
+      - name: Prepare Windows package
+        timeout-minutes: 60
+        shell: bash
+        env:
+          DEV_BUILD_PACKAGE_NAME: ani-windows-x64.zip
+        run: ./gradlew :ci-helper:prepareDevBuildDesktopPackage -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DBoost_INCLUDE_DIR=C:/vcpkg/installed/x64-windows/include -Dorg.gradle.jvmargs=-Xmx4g --parallel
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: ci-helper/build/dev-build-package/
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Free space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          android: false
+          large-packages: false
+          tool-cache: false
+
+      - name: Install earlyoom
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y earlyoom
+          echo 'EARLYOOM_ARGS="-m 4 -r 0"' | sudo tee /etc/default/earlyoom
+          sudo systemctl restart earlyoom
+
+      - name: Write local properties
+        run: |
+          echo "ani.android.abis=all" >> local.properties
+          echo "kotlin.native.ignoreDisabledTargets=true" >> local.properties
+
+      - name: Get JBR
+        id: jbr
+        env:
+          RUNNER_TOOL_CACHE: ${{ runner.tool_cache }}
+          JBR_URL: https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk_jcef-25.0.5.1-linux-x64-b635.117.tar.gz
+          JBR_CHECKSUM_URL: https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk_jcef-25.0.5.1-linux-x64-b635.117.tar.gz.checksum
+        run: python .github/workflows/download_jbr.py
+
+      - name: Setup JBR 25
+        uses: gmitch215/setup-java@6d2c5e1f82f180ae79f799f0ed6e3e5efb4e664d
+        with:
+          java-version: '25'
+          distribution: jdkfile
+          jdkFile: ${{ steps.jbr.outputs.jbrLocation }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Use JBR 25
+        run: echo "jvm.toolchain.version=25" >> local.properties
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.1 build-tools;36.0.0
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          cache-disabled: true
+
+      - name: Update version name
+        timeout-minutes: 30
+        run: ./gradlew updateDevVersionNameFromGit --no-configuration-cache -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -Dorg.gradle.jvmargs=-Xmx8g -Pkotlin.compiler.execution.strategy=in-process
+
+      - name: Generate temporary signing key
+        run: keytool -genkeypair -keystore android-release.keystore -alias personal -keyalg RSA -keysize 2048 -validity 10000 -storepass personal-animeko -keypass personal-animeko -dname "CN=Animeko Personal Build"
+
+      - name: Build Android APK
+        timeout-minutes: 180
+        env:
+          signing_release_storeFileFromRoot: android-release.keystore
+          signing_release_storePassword: personal-animeko
+          signing_release_keyAlias: personal
+          signing_release_keyPassword: personal-animeko
+        run: ./gradlew assembleDefaultRelease -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -Dorg.gradle.jvmargs=-Xmx8g -Pkotlin.compiler.execution.strategy=in-process
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: app/android/build/outputs/apk/default/release/android-default-universal-release.apk
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    needs:
+      - windows
+      - android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+          path: artifacts/windows
+
+      - name: Download Android artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: android-apk
+          path: artifacts/android
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          base_version=$(sed -n 's/^version\.name=\([^-]*\).*/\1/p' gradle.properties)
+          tag="v${base_version}-no-upload-ads-r${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          asset_base="ani-${base_version}-no-upload-ads-r${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p dist
+          cp artifacts/windows/ani-windows-x64.zip "dist/${asset_base}-windows-x64.zip"
+          cp artifacts/android/android-default-universal-release.apk "dist/${asset_base}-android-universal.apk"
+          ls -lh dist
+          gh release create "$tag" dist/* \
+            --title "Animeko ${base_version}（禁用 BT 上传、去广告）" \
+            --notes "基于 open-ani/animeko 的个人构建。Windows 下载 zip 解压后运行；Android 下载 universal APK。Android 构建使用临时签名密钥，后续版本可能无法直接覆盖安装。" \
+            --prerelease

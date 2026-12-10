@@ -91,31 +91,28 @@ class AnitorrentEngine(
     override suspend fun AnitorrentTorrentDownloader<*, *>.applyPeerFilter(filter: PeerFilter) {
         this.setPeerFilter(filter)
     }
-
-    private fun AnitorrentConfig.toTorrentDownloaderConfig() =
-        TorrentDownloaderConfig(
-            peerFingerprint = computeTorrentFingerprint(),
-            userAgent = computeTorrentUserAgent(),
-            handshakeClientVersion = "Anitorrent ${currentAniBuildConfig.fourDigitVersionCode}",
-            downloadRateLimitBytes = downloadRateLimit.toLibtorrentRate(),
-            uploadRateLimitBytes = uploadRateLimit.toLibtorrentRate(),
-            shareRatioLimit = shareRatioLimit.toLibtorrentShareRatio(),
-            extraTrackers = extraTrackers.lineSequence()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .toList(),
-        )
 }
+
+internal fun AnitorrentConfig.toTorrentDownloaderConfig() =
+    TorrentDownloaderConfig(
+        peerFingerprint = computeTorrentFingerprint(),
+        userAgent = computeTorrentUserAgent(),
+        handshakeClientVersion = "Anitorrent ${currentAniBuildConfig.fourDigitVersionCode}",
+        downloadRateLimitBytes = downloadRateLimit.toLibtorrentRate(),
+        uploadRateLimitBytes = DISABLED_UPLOAD_RATE_LIMIT_BYTES,
+        shareRatioLimit = 0,
+        extraTrackers = extraTrackers.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList(),
+    )
+
+private const val DISABLED_UPLOAD_RATE_LIMIT_BYTES = 1024 // libtorrent 没有上传开关, 1KB/s 用于维持协议消息
 
 private fun FileSize.toLibtorrentRate(): Int = when (this) {
     FileSize.Unspecified -> 0
-    FileSize.Zero -> 1024 // libtorrent 没法禁用, 那就限速到 1KB/s
+    FileSize.Zero -> DISABLED_UPLOAD_RATE_LIMIT_BYTES
     else -> inBytes.toInt()
-}
-
-private fun Float.toLibtorrentShareRatio(): Int {
-    if (this >= AnitorrentConfig.SHARE_RATIO_LIMIT_INFINITE) return 100 * 200
-    return times(100).toInt()
 }
 
 private fun computeTorrentFingerprint(

@@ -52,10 +52,10 @@ class VideoScaffoldConfigTest {
     }
 
     @Test
-    fun `HLS ad filtering defaults to smart`() {
+    fun `HLS ad filtering defaults to all`() {
         val config = DataStoreJson.decodeFromString(VideoScaffoldConfig.serializer(), "{}")
 
-        assertEquals(HlsAdFilteringMode.SMART, config.effectiveHlsAdFilteringMode)
+        assertEquals(HlsAdFilteringMode.ALL, config.effectiveHlsAdFilteringMode)
     }
 
     @Test
