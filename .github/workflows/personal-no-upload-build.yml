@@ -203,6 +203,7 @@ jobs:
           cp artifacts/android/android-default-universal-release.apk "dist/${asset_base}-android-universal.apk"
           ls -lh dist
           gh release create "$tag" dist/* \
+            --target "$GITHUB_SHA" \
             --title "Animeko ${base_version}（禁用 BT 上传、去广告）" \
             --notes "基于 open-ani/animeko 的个人构建。Windows 下载 zip 解压后运行；Android 下载 universal APK。Android 构建使用临时签名密钥，后续版本可能无法直接覆盖安装。" \
             --prerelease
