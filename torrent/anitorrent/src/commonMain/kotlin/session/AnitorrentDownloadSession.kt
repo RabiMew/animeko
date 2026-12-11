@@ -312,6 +312,11 @@ class AnitorrentDownloadSession(
     @TestOnly
     val isActualTorrentInfoCompleted get() = actualTorrentInfo.isCompleted
 
+    internal val isClosing get() = closed
+
+    internal fun completedTorrentNameOrNull(): String? =
+        if (actualTorrentInfo.isCompleted) actualTorrentInfo.getCompleted().name else null
+
     /**
      * 在某些时候 [close] 需要等待此 session 完全关闭，通过 [onTorrentRemoved] 来监听此事件
      */

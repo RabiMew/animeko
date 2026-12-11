@@ -192,13 +192,10 @@ internal class SwigAnitorrentTorrentDownloader(
                     it.onTorrentRemoved()
                 }
             } else {
-                // torrent_removed_alerts 事件处理时其 handle 可能已经无效
-                // 但是它的 torrent_name 还是有效的
-                // 在这里 runBlocking 是没问题的, 因为 on_torrent_removed 一定只会在 actualTorrentInfo 之后调用
-                runBlocking(Dispatchers.IO) {
-                    openSessions.value.values.firstOrNull { session ->
-                        session.getName() == torrentName
-                    }
+                // torrent_removed_alerts 事件处理时其 handle 可能已经无效, 但 torrent_name 仍然有效.
+                // 未获取到元数据的磁力链接没有可比较的 torrent_name, 此时只能匹配正在关闭的会话, 并且不能挂起事件循环.
+                openSessions.value.values.firstOrNull { session ->
+                    session.isClosing && (session.completedTorrentNameOrNull() ?: torrentName) == torrentName
                 }?.onTorrentRemoved()
             }
         }
