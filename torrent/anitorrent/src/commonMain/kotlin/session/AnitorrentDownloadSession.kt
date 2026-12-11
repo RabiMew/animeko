@@ -325,7 +325,11 @@ class AnitorrentDownloadSession(
         return torrentName in removalAlertNames
     }
 
-    internal fun captureRemovalAlertMetadataName() {
+    internal fun captureRemovalAlertMetadataName() = synchronized(reloadFilesLock) {
+        captureRemovalAlertMetadataNameLocked()
+    }
+
+    private fun captureRemovalAlertMetadataNameLocked() {
         if (removalAlertMetadataName != null || !handle.isValid) return
         try {
             val name = handle.reloadFile().name
@@ -432,14 +436,12 @@ class AnitorrentDownloadSession(
 
     fun onTorrentChecked() {
         logger.info { "[$handleId] onTorrentChecked" }
-        captureRemovalAlertMetadataName()
         reloadFilesAndInitializeIfNotYet(force = true)
     }
 
     // 这个不一定会触发. 有可能是如果种子内已经有信息的就不会触发
     fun onMetadataReceived() {
         logger.info { "[$handleId] onMetadataReceived" }
-        captureRemovalAlertMetadataName()
         reloadFilesAndInitializeIfNotYet(force = true)
     }
 
@@ -448,6 +450,7 @@ class AnitorrentDownloadSession(
     private fun reloadFilesAndInitializeIfNotYet(
         force: Boolean,
     ): Boolean = synchronized(reloadFilesLock) {
+        captureRemovalAlertMetadataNameLocked()
         val handleIsValid = handle.isValid
         val state = handle.getState()
         val metadataReady = state?.isMetadataReady() == true
@@ -521,7 +524,6 @@ class AnitorrentDownloadSession(
         logger.info { "[$handleId] onTorrentFinished" }
         handle.postSaveResume()
 
-        captureRemovalAlertMetadataName()
         if (!reloadFilesAndInitializeIfNotYet(force = false)) {
             shouldTryLoadFiles.complete(true)
         }
