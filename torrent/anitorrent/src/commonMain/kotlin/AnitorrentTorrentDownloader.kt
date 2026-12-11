@@ -310,7 +310,8 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
             }
         }
 
-        if (fastResumeFile.exists()) {
+        val hasFastResumeFile = fastResumeFile.exists()
+        if (hasFastResumeFile) {
             logger.info { "start_download: including fastResumeFile: ${fastResumeFile.absolutePath}" }
             addInfo.setResumeDataPath(fastResumeFile.absolutePath)
         }
@@ -347,6 +348,9 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
             },
             parentCoroutineContext = parentCoroutineContext,
         ).also {
+            if (info.data is AnitorrentTorrentData.TorrentFile || hasFastResumeFile) {
+                it.captureRemovalAlertMetadataName()
+            }
             openSessions.value += data.data.contentHashCode().toString() to it // 放进去之后才能处理 alert
             val trackers = (builtinTrackers + extraTrackers).distinct()
             logger.info { "[${it.handleId}] AnitorrentDownloadSession created, adding ${trackers.size} trackers (${extraTrackers.size} extra)" }

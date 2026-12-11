@@ -315,9 +315,26 @@ class AnitorrentDownloadSession(
 
     internal val isClosing get() = closed
 
+    internal val isRemovalAlertAcknowledged get() = closingDeferred.isCompleted
+
+    @Volatile
+    private var removalAlertMetadataName: String? = null
+
     internal fun matchesRemovalAlertName(torrentName: String): Boolean {
-        if (torrentName in removalAlertNames) return true
-        return actualTorrentInfo.isCompleted && actualTorrentInfo.getCompleted().name == torrentName
+        removalAlertMetadataName?.let { return it == torrentName }
+        return torrentName in removalAlertNames
+    }
+
+    internal fun captureRemovalAlertMetadataName() {
+        if (removalAlertMetadataName != null || !handle.isValid) return
+        try {
+            val name = handle.reloadFile().name
+            if (name.isNotEmpty()) {
+                removalAlertMetadataName = name
+            }
+        } catch (_: IllegalStateException) {
+            // 磁力链接尚未获取到元数据时, removal alert 使用 dn 或 info hash.
+        }
     }
 
     /**
@@ -409,17 +426,20 @@ class AnitorrentDownloadSession(
         )
         logger.info { "[$handleId] Got torrent info: $value" }
 //        handle.ignore_all_files() // no need because we set libtorrent::torrent_flags::default_dont_download in native
+        removalAlertMetadataName = value.name
         this.actualTorrentInfo.complete(value)
     }
 
     fun onTorrentChecked() {
         logger.info { "[$handleId] onTorrentChecked" }
+        captureRemovalAlertMetadataName()
         reloadFilesAndInitializeIfNotYet(force = true)
     }
 
     // 这个不一定会触发. 有可能是如果种子内已经有信息的就不会触发
     fun onMetadataReceived() {
         logger.info { "[$handleId] onMetadataReceived" }
+        captureRemovalAlertMetadataName()
         reloadFilesAndInitializeIfNotYet(force = true)
     }
 
@@ -501,6 +521,7 @@ class AnitorrentDownloadSession(
         logger.info { "[$handleId] onTorrentFinished" }
         handle.postSaveResume()
 
+        captureRemovalAlertMetadataName()
         if (!reloadFilesAndInitializeIfNotYet(force = false)) {
             shouldTryLoadFiles.complete(true)
         }
