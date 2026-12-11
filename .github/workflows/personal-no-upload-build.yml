@@ -243,13 +243,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp artifacts/windows/ani-windows-x64.zip "dist/ani-${PERSONAL_VERSION}-windows-x86_64.zip"
-          cp artifacts/windows/ani-windows-x64.zip.manifest.json "dist/ani-${PERSONAL_VERSION}-windows-x86_64.zip.manifest.json"
           cp artifacts/android/android-default-universal-release.apk "dist/ani-${PERSONAL_VERSION}-universal.apk"
-
-          for file in dist/ani-*; do
-            hash=$(sha1sum "$file" | awk '{print $1}')
-            printf '%s' "$hash" > "$file.sha1"
-          done
 
           if [ "$SIGNING_MODE" = stable ]; then
             signing_note="Android 使用固定签名密钥，后续版本可以覆盖安装。"
