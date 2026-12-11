@@ -227,7 +227,7 @@ fun TvAniAppContent(
                             loadLibraries = ::loadOpenSourceLibrariesJsons,
                         )
                     }
-                    TvSettingsRoute(viewModel, onCheckUpdate = { updateViewModel.onIntent(TvUpdateIntent.Check) })
+                    TvSettingsRoute(viewModel)
                 }
 
 

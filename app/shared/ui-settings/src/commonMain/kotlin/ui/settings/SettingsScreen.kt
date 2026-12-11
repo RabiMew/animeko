@@ -301,7 +301,6 @@ fun SettingsScreen(
             Item(SettingsTab.STORAGE)
 
             Title(stringResource(Lang.settings_category_others))
-            Item(SettingsTab.UPDATE)
             Item(SettingsTab.LOG)
             Item(SettingsTab.ABOUT)
             if (vm.isInDebugMode) {

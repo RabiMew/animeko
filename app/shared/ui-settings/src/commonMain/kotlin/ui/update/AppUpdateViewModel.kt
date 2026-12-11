@@ -146,18 +146,8 @@ open class AppUpdateViewModel(
     val isChecking get() = autoCheckTasker.isRunning.value
     private val downloadTasker = MonoTasker(backgroundScope)
 
-    // 一小时内只会检查一次
+    // 此构建不自动检查更新.
     fun startAutomaticCheckLatestVersion() {
-        if (autoCheckTasker.isRunning.value) {
-            return
-        } else {
-            val checkedAt = checkResultFlow.value?.checkedAt ?: 0L
-            if (currentTimeMillis() - checkedAt < 1000 * 60 * 60 * 1) {
-                return // 1 小时内检查过
-            }
-
-            startCheckLatestVersion(null)
-        }
     }
 
     /**
@@ -170,7 +160,7 @@ open class AppUpdateViewModel(
             val updateSettings = updateSettings.first()
 
             checkUpdateErrorFlow.value = null
-            val ver = try {
+            try {
                 if (!updateSettings.autoCheckUpdate) {
                     logger.info { "autoCheckUpdate disabled" }
                     return@launch
@@ -190,10 +180,7 @@ open class AppUpdateViewModel(
                 return@launch
             }
 
-            if (ver != null && updateSettings.autoDownloadUpdate) {
-                logger.info { "autoDownloadUpdate is true, starting download" }
-                startDownload(ver, uriHandler)
-            }
+            // 此构建不自动下载更新.
         }
     }
 

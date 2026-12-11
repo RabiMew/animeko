@@ -11,7 +11,6 @@ package me.him188.ani.tools.updatee2e
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
@@ -62,7 +61,7 @@ fun locatePackagedApp(dir: File): File {
 }
 
 /**
- * 用打包好的应用当旧版本, 从它派生一个新版本发布包 (加文件、改文件、删文件、改名), 由本机 mock 的 GitHub Releases API 和下载服务器提供;
+ * 用打包好的应用当旧版本, 从它派生一个新版本发布包 (加文件、改文件、删文件、改名), 由本机 mock 的版本 API 和下载服务器提供;
  * 以测试任务 `update-e2e` 启动旧版本, 让它走真实的检查、下载、安装、重启流程; 最后核对安装目录与新版本一致, 并按场景核对
  * 服务器收到的请求 (增量时只有 Range 请求且流量远小于整包, 回退时下载了整包).
  *
@@ -70,7 +69,7 @@ fun locatePackagedApp(dir: File): File {
  * 正常安装的应用. macOS 的安装脚本用 `open` 启动新版本, 它不继承本进程的环境, 所以环境变量同时通过 `launchctl setenv`
  * 放进 launchd, 测试结束后撤掉.
  *
- * 新版本与旧版本是同一个构建, 只多了标记文件等: 应用的版本号不变, GitHub Releases API 返回什么版本就更新到什么版本, 不需要真的构建
+ * 新版本与旧版本是同一个构建, 只多了标记文件等: 应用的版本号不变, 版本 API 返回什么版本就更新到什么版本, 不需要真的构建
  * 两个版本. 改动只落在运行时的 `legal` 文本和新增文件上, 不改任何会被加载的 jar 或库, 新版本才能正常启动.
  */
 class DesktopUpdateE2e(
@@ -445,22 +444,17 @@ class DesktopUpdateE2e(
     )
 
     /**
-     * GitHub Releases API 的响应, 字段与应用里的 `GitHubRelease` 一致.
+     * 版本 API 的响应, 字段与应用里的 `ReleaseUpdatesDetailedResponse` 一致.
      */
     @Serializable
-    private class GitHubRelease(
-        @SerialName("tag_name") val tagName: String,
-        val body: String,
-        val draft: Boolean = false,
-        val prerelease: Boolean = false,
-        @SerialName("published_at") val publishedAt: String,
-        val assets: List<GitHubReleaseAsset>,
-    )
+    private class UpdatesResponse(val updates: List<UpdateInfo>)
 
     @Serializable
-    private class GitHubReleaseAsset(
-        val name: String,
-        @SerialName("browser_download_url") val browserDownloadUrl: String,
+    private class UpdateInfo(
+        val version: String,
+        val downloadUrlAlternatives: List<String>,
+        val publishTime: Long,
+        val description: String,
     )
 
     private fun otherVolumeDir(): File? = platform.otherVolumeDir(workDir)
@@ -525,7 +519,7 @@ class DesktopUpdateE2e(
     }
 
     /**
-     * mock 的 GitHub Releases API 和发布包下载服务器. 按 [ServerBehavior] 决定是否有清单、是否支持 Range、是否给坏数据, 并记录每个请求.
+     * mock 的版本 API 和发布包下载服务器. 按 [ServerBehavior] 决定是否有清单、是否支持 Range、是否给坏数据, 并记录每个请求.
      */
     private class MockUpdateServer(
         private val platform: E2ePlatform,
@@ -560,25 +554,20 @@ class DesktopUpdateE2e(
             var bytes = 0L
             try {
                 when (path) {
-                    "/releases" -> {
-                        val releases = if (behavior.hasUpdate) {
+                    "/v1/updates/incremental/details" -> {
+                        val updates = if (behavior.hasUpdate) {
                             listOf(
-                                GitHubRelease(
-                                    tagName = "v$version",
-                                    body = "update-e2e $version",
-                                    publishedAt = "2026-01-01T00:00:00Z",
-                                    assets = listOf(
-                                        GitHubReleaseAsset(
-                                            name = packageName,
-                                            browserDownloadUrl = baseUrl + packageName,
-                                        ),
-                                    ),
+                                UpdateInfo(
+                                    version = version,
+                                    downloadUrlAlternatives = listOf(baseUrl + packageName),
+                                    publishTime = System.currentTimeMillis() / 1000,
+                                    description = "update-e2e $version",
                                 ),
                             )
                         } else {
                             emptyList()
                         }
-                        val body = Json.encodeToString(releases).toByteArray()
+                        val body = Json.encodeToString(UpdatesResponse.serializer(), UpdatesResponse(updates)).toByteArray()
                         exchange.responseHeaders.set("Content-Type", "application/json")
                         status = 200
                         bytes = exchange.send(200, body)
@@ -705,7 +694,7 @@ private sealed class E2ePlatform(val packageOs: String) {
     abstract fun appRoot(installDir: File): File
 
     /**
-     * GitHub Release 里的安装包资产名. macOS 返回 dmg, 客户端自己换成同名 zip.
+     * 版本 API 返回的安装包资产名. macOS 返回 dmg, 客户端自己换成同名 zip.
      */
     abstract fun packageAssetName(version: String): String
     fun zipAssetName(version: String): String = "ani-$version-$packageOs-${hostArch()}.zip"
