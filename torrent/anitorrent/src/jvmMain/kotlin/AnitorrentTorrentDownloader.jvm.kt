@@ -193,9 +193,9 @@ internal class SwigAnitorrentTorrentDownloader(
                 }
             } else {
                 // torrent_removed_alerts 事件处理时其 handle 可能已经无效, 但 torrent_name 仍然有效.
-                // 未获取到元数据的磁力链接没有可比较的 torrent_name, 此时只能匹配正在关闭的会话, 并且不能挂起事件循环.
+                // 磁力链接未获取到元数据时, torrent_name 是 dn 或 info hash; 必须在这里同步匹配, 不能挂起事件循环.
                 openSessions.value.values.firstOrNull { session ->
-                    session.isClosing && (session.completedTorrentNameOrNull() ?: torrentName) == torrentName
+                    session.isClosing && session.matchesRemovalAlertName(torrentName)
                 }?.onTorrentRemoved()
             }
         }

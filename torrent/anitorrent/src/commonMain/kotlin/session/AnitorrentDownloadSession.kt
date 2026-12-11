@@ -81,6 +81,7 @@ class AnitorrentDownloadSession(
     private val handle: TorrentHandle,
     private val saveDirectory: SystemPath,
     private val fastResumeFile: SystemPath,
+    private val removalAlertNames: Set<String>,
     private val onClose: (AnitorrentDownloadSession) -> Unit,
     private val onPostClose: (AnitorrentDownloadSession) -> Unit,
     private val onDelete: (AnitorrentDownloadSession) -> Unit,
@@ -314,8 +315,10 @@ class AnitorrentDownloadSession(
 
     internal val isClosing get() = closed
 
-    internal fun completedTorrentNameOrNull(): String? =
-        if (actualTorrentInfo.isCompleted) actualTorrentInfo.getCompleted().name else null
+    internal fun matchesRemovalAlertName(torrentName: String): Boolean {
+        if (torrentName in removalAlertNames) return true
+        return actualTorrentInfo.isCompleted && actualTorrentInfo.getCompleted().name == torrentName
+    }
 
     /**
      * 在某些时候 [close] 需要等待此 session 完全关闭，通过 [onTorrentRemoved] 来监听此事件
