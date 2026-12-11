@@ -13,6 +13,8 @@ import me.him188.ani.app.data.models.preference.AnitorrentConfig
 import me.him188.ani.datasources.api.topic.FileSize.Companion.megaBytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AnitorrentEngineConfigTest {
     @Test
@@ -24,5 +26,49 @@ class AnitorrentEngineConfigTest {
 
         assertEquals(1024, config.uploadRateLimitBytes)
         assertEquals(0, config.shareRatioLimit)
+        assertEquals(0, config.activeSeeds)
+    }
+
+    @Test
+    fun `upload settings apply when upload is enabled`() {
+        val config = AnitorrentConfig(
+            disableUpload = false,
+            uploadRateLimit = 10.megaBytes,
+            shareRatioLimit = 2f,
+        ).toTorrentDownloaderConfig()
+
+        assertEquals(10.megaBytes.inBytes.toInt(), config.uploadRateLimitBytes)
+        assertEquals(200, config.shareRatioLimit)
+        assertEquals(4, config.activeSeeds)
+    }
+
+    @Test
+    fun `changing raw upload limit does not recreate session while upload is disabled`() {
+        assertFalse(
+            requiresNewAnitorrentSession(
+                AnitorrentConfig(disableUpload = true, uploadRateLimit = 1.megaBytes),
+                AnitorrentConfig(disableUpload = true, uploadRateLimit = 2.megaBytes),
+            ),
+        )
+    }
+
+    @Test
+    fun `changing effective upload limit recreates session while upload is enabled`() {
+        assertTrue(
+            requiresNewAnitorrentSession(
+                AnitorrentConfig(disableUpload = false, uploadRateLimit = 1.megaBytes),
+                AnitorrentConfig(disableUpload = false, uploadRateLimit = 2.megaBytes),
+            ),
+        )
+    }
+
+    @Test
+    fun `changing extra trackers does not recreate session`() {
+        assertFalse(
+            requiresNewAnitorrentSession(
+                AnitorrentConfig(extraTrackers = ""),
+                AnitorrentConfig(extraTrackers = "udp://tracker.example:1337/announce"),
+            ),
+        )
     }
 }

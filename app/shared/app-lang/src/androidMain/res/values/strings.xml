@@ -754,7 +754,10 @@
     <string name="settings_media_torrent_download_rate_limit">Download Speed Limit</string>
     <string name="settings_media_torrent_sharing_settings">Sharing Settings</string>
     <string name="settings_media_torrent_sharing_description">The BT network relies on sharing between users. The videos you watch come from other users’ sharing. Allow uploading to help maintain a healthy BT sharing environment.</string>
-    <string name="settings_media_torrent_upload_rate_limit">Upload Speed Limit</string>
+    <string name="settings_media_torrent_upload_rate_limit">Total upload speed limit</string>
+    <string name="settings_media_torrent_upload_rate_limit_description">All remote BitTorrent connections share this total upload limit. Local-network peers bypass this limit, so they are not used while a limit is active.</string>
+    <string name="settings_media_torrent_disable_upload">Disable upload</string>
+    <string name="settings_media_torrent_disable_upload_description">Limit upload speed to 1 KB/s and treat the share ratio as 0.</string>
     <string name="settings_media_torrent_share_ratio_limit">Share Ratio Limit</string>
     <string name="settings_media_torrent_share_ratio_description">Share ratio = Upload amount / Download amount. Greater than 1 means upload amount is greater than download amount. After reaching the share ratio limit, uploading will stop.</string>
     <string name="settings_media_torrent_unlimited">Unlimited</string>
@@ -1159,6 +1162,7 @@
     <string name="settings_account_github_title">GitHub Account</string>
     <string name="settings_account_github_bound">Linked GitHub account</string>
     <string name="settings_account_developer_benefit">Certified developers get perks such as no ads</string>
+    <string name="settings_account_developer_benefit_ad_free_note">This build is ad-free; no contribution is required to remove ads.</string>
     <string name="settings_account_developer_badge_certified">Certified</string>
     <string name="settings_account_developer_badge_pending">Under review</string>
     <string name="settings_account_developer_group">Developer Certification</string>

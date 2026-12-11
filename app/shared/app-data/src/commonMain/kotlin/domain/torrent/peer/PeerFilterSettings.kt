@@ -14,7 +14,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class PeerFilterSettings(
     val rules: List<PeerFilterRule>,
-    val blockInvalidId: Boolean
+    val blockInvalidId: Boolean,
+    val blockLocalPeers: Boolean = false,
 ) {
     companion object {
         val Empty = PeerFilterSettings(emptyList(), false)

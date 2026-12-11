@@ -391,7 +391,7 @@ fun SettingsScope.SoftwareUpdateGroup(
         RowButtonItem(
             onClick = {
                 uriHandler.openUri(
-                    "https://github.com/open-ani/ani/releases/tag/v${currentAniBuildConfig.versionName}",
+                    "https://github.com/RabiMew/animeko/releases/tag/v${currentAniBuildConfig.versionName}",
                 )
             },
             icon = { Icon(Icons.Rounded.ArrowOutward, null) },

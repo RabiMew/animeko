@@ -1,22 +1,40 @@
-name: Personal no-upload build
+name: Personal build
 
 on:
   push:
     branches:
-      - devin/1765427000-disable-bt-upload-ads
+      - main
+      - devin/**
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: personal-no-upload-build-${{ github.ref }}
+  group: personal-build
   cancel-in-progress: true
 
 jobs:
+  version:
+    name: Compute version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute next stable version
+        id: version
+        run: |
+          version=$(python .github/workflows/compute_personal_version.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
   windows:
     name: Windows x64
     runs-on: windows-2022
+    needs: version
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +47,14 @@ jobs:
           echo "kotlin.native.ignoreDisabledTargets=true" >> local.properties
           echo "ani.dandanplay.app.id=${{ secrets.DANDANPLAY_APP_ID }}" >> local.properties
           echo "ani.dandanplay.app.secret=${{ secrets.DANDANPLAY_APP_SECRET }}" >> local.properties
+
+      - name: Set personal version
+        shell: bash
+        env:
+          PERSONAL_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i "s/^version\\.name=.*/version.name=$PERSONAL_VERSION/" gradle.properties
+          sed -i "s/^package\\.version=.*/package.version=${PERSONAL_VERSION%%-*}/" gradle.properties
 
       - name: Get JBR
         id: jbr
@@ -56,11 +82,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
         with:
           cache-disabled: true
-
-      - name: Update version name
-        timeout-minutes: 30
-        shell: bash
-        run: ./gradlew updateDevVersionNameFromGit --no-configuration-cache -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -Dorg.gradle.jvmargs=-Xmx4g --parallel
 
       - name: Build Windows distribution (attempt 1)
         id: build-windows-1
@@ -92,6 +113,9 @@ jobs:
   android:
     name: Android
     runs-on: ubuntu-24.04
+    needs: version
+    outputs:
+      signing_mode: ${{ steps.signing.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -117,6 +141,13 @@ jobs:
           echo "kotlin.native.ignoreDisabledTargets=true" >> local.properties
           echo "ani.dandanplay.app.id=${{ secrets.DANDANPLAY_APP_ID }}" >> local.properties
           echo "ani.dandanplay.app.secret=${{ secrets.DANDANPLAY_APP_SECRET }}" >> local.properties
+
+      - name: Set personal version
+        env:
+          PERSONAL_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i "s/^version\\.name=.*/version.name=$PERSONAL_VERSION/" gradle.properties
+          sed -i "s/^package\\.version=.*/package.version=${PERSONAL_VERSION%%-*}/" gradle.properties
 
       - name: Get JBR
         id: jbr
@@ -148,20 +179,27 @@ jobs:
         with:
           cache-disabled: true
 
-      - name: Update version name
-        timeout-minutes: 30
-        run: ./gradlew updateDevVersionNameFromGit --no-configuration-cache -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -Dorg.gradle.jvmargs=-Xmx8g -Pkotlin.compiler.execution.strategy=in-process
-
-      - name: Generate temporary signing key
-        run: keytool -genkeypair -keystore android-release.keystore -alias personal -keyalg RSA -keysize 2048 -validity 10000 -storepass personal-animeko -keypass personal-animeko -dname "CN=Animeko Personal Build"
+      - name: Prepare signing key
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android-release.keystore
+            echo "mode=stable" >> "$GITHUB_OUTPUT"
+          else
+            keytool -genkeypair -keystore android-release.keystore -alias personal -keyalg RSA -keysize 2048 -validity 10000 -storepass personal-animeko -keypass personal-animeko -dname "CN=Animeko Personal Build"
+            echo "mode=temporary" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build Android APK
         timeout-minutes: 180
         env:
           signing_release_storeFileFromRoot: android-release.keystore
-          signing_release_storePassword: personal-animeko
-          signing_release_keyAlias: personal
-          signing_release_keyPassword: personal-animeko
+          signing_release_storePassword: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'personal-animeko' }}
+          signing_release_keyAlias: ${{ secrets.ANDROID_KEY_ALIAS || 'personal' }}
+          signing_release_keyPassword: ${{ secrets.ANDROID_KEY_PASSWORD || 'personal-animeko' }}
         run: ./gradlew assembleDefaultRelease -Porg.gradle.daemon.idletimeout=60000 -Dfile.encoding=UTF-8 -Dorg.gradle.jvmargs=-Xmx8g -Pkotlin.compiler.execution.strategy=in-process
 
       - name: Upload Android artifact
@@ -177,6 +215,7 @@ jobs:
     permissions:
       contents: write
     needs:
+      - version
       - windows
       - android
     steps:
@@ -197,17 +236,30 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PERSONAL_VERSION: ${{ needs.version.outputs.version }}
+          PERSONAL_TAG: ${{ needs.version.outputs.tag }}
+          SIGNING_MODE: ${{ needs.android.outputs.signing_mode }}
         run: |
           set -euo pipefail
-          base_version=$(sed -n 's/^version\.name=\([^-]*\).*/\1/p' gradle.properties)
-          tag="v${base_version}-no-upload-ads-r${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          asset_base="ani-${base_version}-no-upload-ads-r${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           mkdir -p dist
-          cp artifacts/windows/ani-windows-x64.zip "dist/${asset_base}-windows-x64.zip"
-          cp artifacts/android/android-default-universal-release.apk "dist/${asset_base}-android-universal.apk"
+          cp artifacts/windows/ani-windows-x64.zip "dist/ani-${PERSONAL_VERSION}-windows-x86_64.zip"
+          cp artifacts/windows/ani-windows-x64.zip.manifest.json "dist/ani-${PERSONAL_VERSION}-windows-x86_64.zip.manifest.json"
+          cp artifacts/android/android-default-universal-release.apk "dist/ani-${PERSONAL_VERSION}-universal.apk"
+
+          for file in dist/ani-*; do
+            hash=$(sha1sum "$file" | awk '{print $1}')
+            printf '%s' "$hash" > "$file.sha1"
+          done
+
+          if [ "$SIGNING_MODE" = stable ]; then
+            signing_note="Android 使用固定签名密钥，后续版本可以覆盖安装。"
+          else
+            signing_note="Android 使用临时签名密钥，后续版本可能无法直接覆盖安装。"
+          fi
+
           ls -lh dist
-          gh release create "$tag" dist/* \
+          gh release create "$PERSONAL_TAG" dist/* \
             --target "$GITHUB_SHA" \
-            --title "Animeko ${base_version}（禁用 BT 上传、去广告）" \
-            --notes "基于 open-ani/animeko 的个人构建。Windows 下载 zip 解压后运行；Android 下载 universal APK。Android 构建使用临时签名密钥，后续版本可能无法直接覆盖安装。" \
-            --prerelease
+            --title "Animeko $PERSONAL_VERSION" \
+            --notes "基于 open-ani/animeko 的个人构建，默认禁用 BT 上传并去除广告。Windows 下载 zip 解压后运行；Android 下载 universal APK。$signing_note" \
+            --latest

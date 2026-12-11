@@ -84,6 +84,10 @@ class AnitorrentEngine(
         ) as AnitorrentTorrentDownloader<*, *>
     }
 
+    override fun shouldRecreateInstance(previous: AnitorrentConfig, new: AnitorrentConfig): Boolean {
+        return requiresNewAnitorrentSession(previous, new)
+    }
+
     override suspend fun AnitorrentTorrentDownloader<*, *>.applyConfig(config: AnitorrentConfig) {
         this.applyConfig(config.toTorrentDownloaderConfig())
     }
@@ -93,14 +97,28 @@ class AnitorrentEngine(
     }
 }
 
+internal fun requiresNewAnitorrentSession(previous: AnitorrentConfig, new: AnitorrentConfig): Boolean {
+    val previousConfig = previous.toTorrentDownloaderConfig()
+    val newConfig = new.toTorrentDownloaderConfig()
+    return previousConfig.downloadRateLimitBytes != newConfig.downloadRateLimitBytes ||
+            previousConfig.uploadRateLimitBytes != newConfig.uploadRateLimitBytes ||
+            previousConfig.shareRatioLimit != newConfig.shareRatioLimit ||
+            previousConfig.activeSeeds != newConfig.activeSeeds
+}
+
 internal fun AnitorrentConfig.toTorrentDownloaderConfig() =
     TorrentDownloaderConfig(
         peerFingerprint = computeTorrentFingerprint(),
         userAgent = computeTorrentUserAgent(),
         handshakeClientVersion = "Anitorrent ${currentAniBuildConfig.fourDigitVersionCode}",
         downloadRateLimitBytes = downloadRateLimit.toLibtorrentRate(),
-        uploadRateLimitBytes = DISABLED_UPLOAD_RATE_LIMIT_BYTES,
-        shareRatioLimit = 0,
+        uploadRateLimitBytes = if (disableUpload) {
+            DISABLED_UPLOAD_RATE_LIMIT_BYTES
+        } else {
+            uploadRateLimit.toLibtorrentRate()
+        },
+        shareRatioLimit = if (disableUpload) 0 else shareRatioLimit.toLibtorrentShareRatio(),
+        activeSeeds = if (disableUpload) 0 else 4,
         extraTrackers = extraTrackers.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -113,6 +131,11 @@ private fun FileSize.toLibtorrentRate(): Int = when (this) {
     FileSize.Unspecified -> 0
     FileSize.Zero -> DISABLED_UPLOAD_RATE_LIMIT_BYTES
     else -> inBytes.toInt()
+}
+
+private fun Float.toLibtorrentShareRatio(): Int {
+    if (this >= AnitorrentConfig.SHARE_RATIO_LIMIT_INFINITE) return 100 * 200
+    return times(100).toInt()
 }
 
 private fun computeTorrentFingerprint(

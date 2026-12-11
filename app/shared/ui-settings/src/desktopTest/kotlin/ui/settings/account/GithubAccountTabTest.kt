@@ -26,6 +26,13 @@ import kotlin.test.assertEquals
 
 class GithubAccountTabTest {
     @Test
+    fun `developer benefit shows ad free note`() = runAniComposeUiTest {
+        render(info())
+
+        onNodeWithText("This build is ad-free; no contribution is required to remove ads.").assertIsDisplayed()
+    }
+
+    @Test
     fun `approved outstanding contributor is told the status is long-term`() = runAniComposeUiTest {
         render(info(isDeveloper = true, isOutstandingContributor = true))
 

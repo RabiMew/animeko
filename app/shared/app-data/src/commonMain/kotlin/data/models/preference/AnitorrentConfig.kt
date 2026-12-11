@@ -26,6 +26,10 @@ data class AnitorrentConfig(
      */
     val uploadRateLimit: FileSize = DEFAULT_UPLOAD_RATE_LIMIT,
     /**
+     * 禁用上传时将上传速度限制为 1 KB/s, 并将分享率按 0 处理.
+     */
+    val disableUpload: Boolean = true,
+    /**
      * 种子分享率限制.
      */
     val shareRatioLimit: Float = 2.0f, // libtorrent default. See https://libtorrent.org/reference-Settings.html#share-ratio-limit

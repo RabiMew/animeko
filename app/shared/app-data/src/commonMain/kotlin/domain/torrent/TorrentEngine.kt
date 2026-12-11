@@ -114,11 +114,17 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
     // subclass 初始化之后需要 complete 此 deferred
     protected val initialized: CompletableDeferred<Unit> = CompletableDeferred()
 
-    private val downloader = flow { emit(config.first()) }
+    private val downloader = flow {
+        var previous: Config? = null
+        config.collect { newConfig ->
+            val recreate = previous == null || shouldRecreateInstance(previous!!, newConfig)
+            previous = newConfig
+            if (recreate) {
+                emit(newConfig)
+            }
+        }
+    }
         .map { config ->
-            // TODO: 这里不能 combine proxySettings, 因为这会导致更换设置时重新创建 downloader, 而 #775.
-            //  而且在播放视频时, 关闭 downloader, 视频仍然会持有旧的 torrent session, 而旧的已经被关闭了, 视频就会一直显示缓冲中.
-            //  目前没有必要在 proxySettings 变更时重新创建 downloader, 因为 downloader 不会使用代理.
             initialized.await()
 
             newInstance(config).also { downloader ->
@@ -159,6 +165,11 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
 
     protected abstract suspend fun newInstance(config: Config): Downloader
 
+    /**
+     * 配置变更无法可靠地应用到现有下载器时返回 `true`, 引擎会用新配置重建下载器.
+     */
+    protected open fun shouldRecreateInstance(previous: Config, new: Config): Boolean = false
+
     protected abstract suspend fun Downloader.applyConfig(config: Config)
 
     protected abstract suspend fun Downloader.applyPeerFilter(filter: PeerFilter)
@@ -192,6 +203,9 @@ private class PeerFilterSettingsAsPeerFilter(
     private val correspondingFilters = buildList {
         if (config.blockInvalidId) {
             add(PeerInvalidIdFilter)
+        }
+        if (config.blockLocalPeers) {
+            add(PeerLocalNetworkFilter)
         }
         config.rules.forEach { rule ->
             addAll(rule.blockedIpPattern.map(::PeerIpFilter))

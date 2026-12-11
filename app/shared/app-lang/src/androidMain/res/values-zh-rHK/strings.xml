@@ -749,7 +749,10 @@
     <string name="settings_media_torrent_download_rate_limit">下載速度限制</string>
     <string name="settings_media_torrent_sharing_settings">分享設置</string>
     <string name="settings_media_torrent_sharing_description">BT 網絡依賴用戶間分享，你所看的視頻均來自其他用戶的分享。允許上傳，共同維護健康的 BT 分享環境。</string>
-    <string name="settings_media_torrent_upload_rate_limit">上傳速度限制</string>
+    <string name="settings_media_torrent_upload_rate_limit">總上傳速度限制</string>
+    <string name="settings_media_torrent_upload_rate_limit_description">所有遠端 BT 連線共用此上傳總速度上限。區域網路 peer 會繞過該限速，因此限速期間不會連線</string>
+    <string name="settings_media_torrent_disable_upload">禁用上傳</string>
+    <string name="settings_media_torrent_disable_upload_description">將上傳速度限制為 1 KB/s，並將分享率按 0 處理</string>
     <string name="settings_media_torrent_share_ratio_limit">分享率限制</string>
     <string name="settings_media_torrent_share_ratio_description">分享率 = 上傳量 / 下載量。大於 1 說明上傳量大於下載量。資源達到分享率限制後，將停止上傳。</string>
     <string name="settings_media_torrent_unlimited">無限制</string>
@@ -1162,6 +1165,7 @@
     <string name="settings_account_github_title">GitHub 帳號</string>
     <string name="settings_account_github_bound">已綁定的 GitHub 帳號</string>
     <string name="settings_account_developer_benefit">通過認證後不再顯示廣告等</string>
+    <string name="settings_account_developer_benefit_ad_free_note">此版本為去廣告版，不貢獻也不會有廣告。</string>
     <string name="settings_account_developer_badge_certified">已認證</string>
     <string name="settings_account_developer_badge_pending">審核中</string>
     <string name="settings_account_developer_group">開發者認證</string>

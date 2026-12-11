@@ -28,12 +28,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import me.him188.ani.app.data.models.preference.AnitorrentConfig
 import me.him188.ani.app.data.models.preference.AnitorrentConfig.Companion.SHARE_RATIO_LIMIT_INFINITE
 import me.him188.ani.app.data.models.preference.supportsLimitUploadOnMeteredNetwork
 import me.him188.ani.app.navigation.LocalNavigator
 import me.him188.ani.app.ui.foundation.LocalPlatform
 import me.him188.ani.app.ui.lang.Lang
+import me.him188.ani.app.ui.lang.settings_media_torrent_disable_upload
+import me.him188.ani.app.ui.lang.settings_media_torrent_disable_upload_description
 import me.him188.ani.app.ui.lang.settings_media_torrent_download_rate_limit
 import me.him188.ani.app.ui.lang.settings_media_torrent_extra_trackers
 import me.him188.ani.app.ui.lang.settings_media_torrent_extra_trackers_description
@@ -50,6 +53,7 @@ import me.him188.ani.app.ui.lang.settings_media_torrent_speed_format
 import me.him188.ani.app.ui.lang.settings_media_torrent_title
 import me.him188.ani.app.ui.lang.settings_media_torrent_unlimited
 import me.him188.ani.app.ui.lang.settings_media_torrent_upload_rate_limit
+import me.him188.ani.app.ui.lang.settings_media_torrent_upload_rate_limit_description
 import me.him188.ani.app.ui.settings.framework.SettingsState
 import me.him188.ani.app.ui.settings.framework.components.SettingsScope
 import me.him188.ani.app.ui.settings.framework.components.SliderItem
@@ -61,6 +65,13 @@ import me.him188.ani.datasources.api.topic.FileSize.Companion.Unspecified
 import me.him188.ani.datasources.api.topic.FileSize.Companion.megaBytes
 import me.him188.ani.utils.platform.format1f
 import org.jetbrains.compose.resources.stringResource
+
+internal object TorrentEngineTestTags {
+    const val DISABLE_UPLOAD: String = "torrent-disable-upload"
+    const val UPLOAD_RATE_LIMIT: String = "torrent-upload-rate-limit"
+    const val SHARE_RATIO_LIMIT: String = "torrent-share-ratio-limit"
+    const val LIMIT_UPLOAD_ON_METERED: String = "torrent-limit-upload-on-metered"
+}
 
 @Composable
 internal fun SettingsScope.TorrentEngineGroup(
@@ -82,39 +93,15 @@ internal fun SettingsScope.TorrentEngineGroup(
             description = { Text(stringResource(Lang.settings_media_torrent_sharing_description)) },
             useThinHeader = true,
         ) {
-//            val allowUpload by remember {
-//                derivedStateOf {
-//                    torrentSettings.uploadRateLimit != FileSize.Zero
-//                }
-//            }
-//            SwitchItem(
-//                checked = allowUpload,
-//                onCheckedChange = {
-//                    vm.torrentSettings.update(
-//                        torrentSettings.copy(
-//                            uploadRateLimit = if (it) 1.megaBytes else FileSize.Zero,
-//                        ),
-//                    )
-//                },
-//                title = { Text("允许上传") },
-//                description = if (!allowUpload) {
-//                    {
-//                        Text(
-//                            "BT 网络依赖用户间分享，你所看的视频均来自其他用户的分享。" +
-//                                    "除特殊情况外，建议允许上传，共同维护健康的 BT 分享环境。" +
-//                                    "禁用上传会导致许多用户不再分享视频给你。",
-//                            color = MaterialTheme.colorScheme.error,
-//                        )
-//                    }
-//                } else null,
-//            )
-//
-//            AnimatedVisibility(allowUpload) {
-//            RateTextFieldItem(
-//                torrentSettings.uploadRateLimit,
-//                title = { Text("上传速度限制") },
-//                onValueChangeCompleted = { vm.torrentSettings.update(torrentSettings.copy(uploadRateLimit = it)) },
-//            )
+            SwitchItem(
+                checked = torrentSettings.disableUpload,
+                onCheckedChange = {
+                    torrentSettingsState.update(torrentSettings.copy(disableUpload = it))
+                },
+                title = { Text(stringResource(Lang.settings_media_torrent_disable_upload)) },
+                description = { Text(stringResource(Lang.settings_media_torrent_disable_upload_description)) },
+                modifier = Modifier.testTag(TorrentEngineTestTags.DISABLE_UPLOAD),
+            )
 
             RateSliderItem(
                 torrentSettings.uploadRateLimit,
@@ -122,6 +109,9 @@ internal fun SettingsScope.TorrentEngineGroup(
                     torrentSettingsState.update(torrentSettings.copy(uploadRateLimit = it))
                 },
                 title = { Text(stringResource(Lang.settings_media_torrent_upload_rate_limit)) },
+                description = { Text(stringResource(Lang.settings_media_torrent_upload_rate_limit_description)) },
+                modifier = Modifier.testTag(TorrentEngineTestTags.UPLOAD_RATE_LIMIT),
+                enabled = !torrentSettings.disableUpload,
             )
             var shareRatioLimit by remember {
                 mutableStateOf(torrentSettings.shareRatioLimit)
@@ -135,6 +125,8 @@ internal fun SettingsScope.TorrentEngineGroup(
                 },
                 title = { Text(stringResource(Lang.settings_media_torrent_share_ratio_limit)) },
                 description = { Text(stringResource(Lang.settings_media_torrent_share_ratio_description)) },
+                modifier = Modifier.testTag(TorrentEngineTestTags.SHARE_RATIO_LIMIT),
+                enabled = !torrentSettings.disableUpload,
                 valueLabel = {
                     Text(
                         if (shareRatioLimit == SHARE_RATIO_LIMIT_INFINITE) {
@@ -151,6 +143,8 @@ internal fun SettingsScope.TorrentEngineGroup(
                     onCheckedChange = { torrentSettingsState.update(torrentSettings.copy(limitUploadOnMeteredNetwork = it)) },
                     title = { Text(stringResource(Lang.settings_media_torrent_limit_upload_on_metered)) },
                     description = { Text(stringResource(Lang.settings_media_torrent_limit_upload_on_metered_description)) },
+                    modifier = Modifier.testTag(TorrentEngineTestTags.LIMIT_UPLOAD_ON_METERED),
+                    enabled = !torrentSettings.disableUpload,
                 )
             }
         }
@@ -222,6 +216,7 @@ private fun SettingsScope.RateSliderItem(
     title: @Composable RowScope.() -> Unit,
     description: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     var editingValue by remember(value) {
         mutableFloatStateOf(if (value == Unspecified) 10f else value.inMegaBytes)
@@ -240,6 +235,7 @@ private fun SettingsScope.RateSliderItem(
             )
         },
         modifier = modifier,
+        enabled = enabled,
         valueLabel = {
             Text(
                 if (editingValue == 10f) stringResource(Lang.settings_media_torrent_unlimited)

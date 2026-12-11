@@ -10,10 +10,13 @@
 package me.him188.ani.app.torrent.anitorrent
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.torrent.anitorrent.session.SwigPeerInfo
 import me.him188.ani.app.torrent.anitorrent.session.SwigTorrentAddInfo
 import me.him188.ani.app.torrent.anitorrent.session.SwigTorrentHandle
@@ -24,6 +27,7 @@ import me.him188.ani.app.torrent.api.HttpFileDownloader
 import me.him188.ani.app.torrent.api.TorrentDownloaderConfig
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.warn
 import org.openani.anitorrent.binding.event_listener_t
 import org.openani.anitorrent.binding.new_event_listener_t
 import org.openani.anitorrent.binding.peer_filter_t
@@ -44,7 +48,7 @@ internal fun TorrentDownloaderConfig.toSessionSettings(): session_settings_t {
         download_rate_limit = config.downloadRateLimitBytes
         upload_rate_limit = config.uploadRateLimitBytes
         share_ratio_limit = config.shareRatioLimit
-        active_seeds = 0
+        active_seeds = config.activeSeeds
         connections_limit = 200
         listOf(
             "router.utorrent.com:6881",
@@ -209,17 +213,29 @@ internal class SwigAnitorrentTorrentDownloader(
     init {
         native.native.set_new_event_listener(newEventListener)
         native.native.set_peer_filter(nativePeerFilter)
-        scope.launch(Dispatchers.IO) {
-            while (isActive) {
-                eventSignal.receive() // await new events
-                native.native.process_events(eventListener) // can block thread
-            }
+    }
+
+    private val eventProcessingJob: Job = scope.launch(Dispatchers.IO) {
+        while (isActive) {
+            eventSignal.receive() // await new events
+            native.native.process_events(eventListener) // can block thread
         }
     }
 
     override fun close() {
-        native.native.remove_listener() // must remove, before gc-ing this object
+        native.native.remove_listener() // must remove, before closing this object
         native.native.set_peer_filter(null) // clear filter
+        val eventLoopFinished = runBlocking {
+            withTimeoutOrNull(5000) {
+                eventProcessingJob.cancelAndJoin()
+                true
+            } ?: false
+        }
+        if (eventLoopFinished) {
+            native.native.delete()
+        } else {
+            AnitorrentTorrentDownloader.logger.warn { "Timed out waiting for anitorrent event processing to stop" }
+        }
         super.close()
     }
 }
