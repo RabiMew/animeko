@@ -13,7 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -37,6 +39,7 @@ import org.openani.anitorrent.binding.session_t
 import org.openani.anitorrent.binding.torrent_resume_data_t
 import org.openani.anitorrent.binding.torrent_state_t
 import org.openani.anitorrent.binding.torrent_stats_t
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 
 internal fun TorrentDownloaderConfig.toSessionSettings(): session_settings_t {
@@ -222,7 +225,34 @@ internal class SwigAnitorrentTorrentDownloader(
         }
     }
 
+    private val closed = AtomicBoolean(false)
+
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+
+        val sessions = openSessions.value.values
+        if (sessions.isNotEmpty()) {
+            val sessionsClosed = runBlocking {
+                withTimeoutOrNull(10_000) {
+                    coroutineScope {
+                        sessions.map { session ->
+                            launch(Dispatchers.IO) {
+                                try {
+                                    session.close()
+                                } catch (e: Throwable) {
+                                    AnitorrentTorrentDownloader.logger.warn(e) { "Failed to close anitorrent session ${session.handleId}" }
+                                }
+                            }
+                        }.joinAll()
+                    }
+                    true
+                } ?: false
+            }
+            if (!sessionsClosed) {
+                AnitorrentTorrentDownloader.logger.warn { "Timed out waiting for anitorrent sessions to close" }
+            }
+        }
+
         native.native.remove_listener() // must remove, before closing this object
         native.native.set_peer_filter(null) // clear filter
         val eventLoopFinished = runBlocking {

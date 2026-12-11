@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -145,6 +146,11 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
             closeInstance(it)
         }
         .stateIn(scope, SharingStarted.Lazily, null)
+
+    /**
+     * 当前下载器实例. 配置变化导致重建时, 新实例创建完成后会替换旧实例.
+     */
+    val downloaderFlow: StateFlow<Downloader?> get() = downloader
 
     init {
         scope.launch {
