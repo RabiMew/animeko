@@ -44,10 +44,7 @@ import me.him188.ani.app.data.models.notification.NotificationGroup
 import me.him188.ani.app.data.models.notification.NotificationTarget
 import me.him188.ani.app.data.models.notification.NotificationType
 import me.him188.ani.app.data.models.notification.SystemNotificationEvent
-import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.LocalNavigator
-import me.him188.ani.app.navigation.NavRoutes
-import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
 import me.him188.ani.app.platform.navigation.LocalBrowserNavigator
 import me.him188.ani.app.ui.framework.runAniComposeUiTest
@@ -623,18 +620,19 @@ class NotificationDetailTest {
     }
 
     @Test
-    fun `check update navigates to the software update settings`() = runAniComposeUiTest {
-        lateinit var navigator: AniNavigator
+    fun `check update opens the personal release page`() = runAniComposeUiTest {
+        val browser = RecordingBrowserNavigator()
         setContent {
-            NotificationTestHost {
-                navigator = LocalNavigator.current
-                NotificationDetailContent(createTestGenericNotification(), rememberNotificationActions(navigator))
+            CompositionLocalProvider(LocalBrowserNavigator provides browser) {
+                NotificationTestHost {
+                    val navigator = LocalNavigator.current
+                    NotificationDetailContent(createTestGenericNotification(), rememberNotificationActions(navigator))
+                }
             }
         }
         onNodeWithTag(NotificationTestTags.DETAIL_CHECK_UPDATE).performClick()
-        runOnIdle {
-            assertEquals(NavRoutes.Settings(SettingsTab.UPDATE), navigator.backStack.last())
-        }
+        waitUntil { browser.openedUrls.isNotEmpty() }
+        assertEquals(listOf("https://github.com/RabiMew/animeko/releases/latest"), browser.openedUrls.toList())
     }
 
     @Test

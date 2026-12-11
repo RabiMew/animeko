@@ -386,7 +386,7 @@ fun NotificationLeading(
 /**
  * 列表顶部的提示: 列表中有当前版本不认识类型的通知, 它们只用通用展示内容显示, 更新后才能完整显示.
  *
- * @param onUpdate 点击 "更新", 前往软件更新设置.
+ * @param onUpdate 点击 "更新", 前往 GitHub 发布页.
  */
 @Composable
 fun NotificationUpdateBanner(
