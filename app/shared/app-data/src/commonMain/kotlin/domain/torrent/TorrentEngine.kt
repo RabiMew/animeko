@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -33,7 +34,6 @@ import me.him188.ani.app.torrent.api.peer.PeerFilter
 import me.him188.ani.app.torrent.api.peer.PeerInfo
 import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.utils.coroutines.childScope
-import me.him188.ani.utils.coroutines.onReplacement
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.debug
@@ -74,7 +74,7 @@ interface TorrentEngine : AutoCloseable {
     suspend fun canServe(uri: String): Boolean = true
 
     /**
-     * 创建一个下载器. 若已经有一个下载器在运行, 则会返回同一个下载器.
+     * 创建一个下载器. 若下载器已创建, 则返回当前实例; 配置变化导致重建后会返回新实例.
      *
      * 返回的 [TorrentDownloader] 不应当被[关闭][TorrentDownloader.close].
      * 如过关闭了, 下次调用 [getDownloader] 仍然会返回同一个已经被关闭的实例.
@@ -114,11 +114,17 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
     // subclass 初始化之后需要 complete 此 deferred
     protected val initialized: CompletableDeferred<Unit> = CompletableDeferred()
 
-    private val downloader = flow { emit(config.first()) }
+    private val downloader = flow {
+        var previous: Config? = null
+        config.collect { newConfig ->
+            val recreate = previous == null || shouldRecreateInstance(previous!!, newConfig)
+            previous = newConfig
+            if (recreate) {
+                emit(newConfig)
+            }
+        }
+    }
         .map { config ->
-            // TODO: 这里不能 combine proxySettings, 因为这会导致更换设置时重新创建 downloader, 而 #775.
-            //  而且在播放视频时, 关闭 downloader, 视频仍然会持有旧的 torrent session, 而旧的已经被关闭了, 视频就会一直显示缓冲中.
-            //  目前没有必要在 proxySettings 变更时重新创建 downloader, 因为 downloader 不会使用代理.
             initialized.await()
 
             newInstance(config).also { downloader ->
@@ -135,10 +141,15 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
             logger.warn(e) { "Failed to create TorrentDownloader $type, retrying later" }
             true
         }
-        .onReplacement {
+        .onReplacementAfterEmit {
             closeInstance(it)
         }
         .stateIn(scope, SharingStarted.Lazily, null)
+
+    /**
+     * 当前下载器实例. 配置变化导致重建时, 新实例创建完成后会替换旧实例.
+     */
+    val downloaderFlow: StateFlow<Downloader?> get() = downloader
 
     init {
         scope.launch {
@@ -158,6 +169,11 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
     }
 
     protected abstract suspend fun newInstance(config: Config): Downloader
+
+    /**
+     * 配置变更无法可靠地应用到现有下载器时返回 `true`, 引擎会用新配置重建下载器.
+     */
+    protected open fun shouldRecreateInstance(previous: Config, new: Config): Boolean = false
 
     protected abstract suspend fun Downloader.applyConfig(config: Config)
 
@@ -185,6 +201,17 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
     }
 }
 
+private fun <T> Flow<T>.onReplacementAfterEmit(
+    onReplace: suspend (T) -> Unit,
+): Flow<T> = flow {
+    var last: T? = null
+    collect { value ->
+        emit(value)
+        last?.let { onReplace(it) }
+        last = value
+    }
+}
+
 private class PeerFilterSettingsAsPeerFilter(
     private val config: PeerFilterSettings,
 ) : PeerFilter {
@@ -192,6 +219,9 @@ private class PeerFilterSettingsAsPeerFilter(
     private val correspondingFilters = buildList {
         if (config.blockInvalidId) {
             add(PeerInvalidIdFilter)
+        }
+        if (config.blockLocalPeers) {
+            add(PeerLocalNetworkFilter)
         }
         config.rules.forEach { rule ->
             addAll(rule.blockedIpPattern.map(::PeerIpFilter))

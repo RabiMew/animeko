@@ -209,7 +209,6 @@ fun AppSettingsTab(
     modifier: Modifier = Modifier
 ) {
     SettingsTab(modifier) {
-        SoftwareUpdateGroup(softwareUpdateGroupState)
         AppearanceGroup(uiSettings)
         ThemeGroup(themeSettings)
         PlayerGroup(

@@ -81,6 +81,7 @@ class AnitorrentDownloadSession(
     private val handle: TorrentHandle,
     private val saveDirectory: SystemPath,
     private val fastResumeFile: SystemPath,
+    private val removalAlertNames: Set<String>,
     private val onClose: (AnitorrentDownloadSession) -> Unit,
     private val onPostClose: (AnitorrentDownloadSession) -> Unit,
     private val onDelete: (AnitorrentDownloadSession) -> Unit,
@@ -312,6 +313,34 @@ class AnitorrentDownloadSession(
     @TestOnly
     val isActualTorrentInfoCompleted get() = actualTorrentInfo.isCompleted
 
+    internal val isClosing get() = closed
+
+    internal val isRemovalAlertAcknowledged get() = closingDeferred.isCompleted
+
+    @Volatile
+    private var removalAlertMetadataName: String? = null
+
+    internal fun matchesRemovalAlertName(torrentName: String): Boolean {
+        removalAlertMetadataName?.let { return it == torrentName }
+        return torrentName in removalAlertNames
+    }
+
+    internal fun captureRemovalAlertMetadataName() = synchronized(reloadFilesLock) {
+        captureRemovalAlertMetadataNameLocked()
+    }
+
+    private fun captureRemovalAlertMetadataNameLocked() {
+        if (removalAlertMetadataName != null || !handle.isValid) return
+        try {
+            val name = handle.reloadFile().name
+            if (name.isNotEmpty()) {
+                removalAlertMetadataName = name
+            }
+        } catch (_: IllegalStateException) {
+            // 磁力链接尚未获取到元数据时, removal alert 使用 dn 或 info hash.
+        }
+    }
+
     /**
      * 在某些时候 [close] 需要等待此 session 完全关闭，通过 [onTorrentRemoved] 来监听此事件
      */
@@ -401,6 +430,7 @@ class AnitorrentDownloadSession(
         )
         logger.info { "[$handleId] Got torrent info: $value" }
 //        handle.ignore_all_files() // no need because we set libtorrent::torrent_flags::default_dont_download in native
+        removalAlertMetadataName = value.name
         this.actualTorrentInfo.complete(value)
     }
 
@@ -420,6 +450,7 @@ class AnitorrentDownloadSession(
     private fun reloadFilesAndInitializeIfNotYet(
         force: Boolean,
     ): Boolean = synchronized(reloadFilesLock) {
+        captureRemovalAlertMetadataNameLocked()
         val handleIsValid = handle.isValid
         val state = handle.getState()
         val metadataReady = state?.isMetadataReady() == true

@@ -13,15 +13,9 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.Json
 import me.him188.ani.app.data.models.preference.AnitorrentConfig
@@ -57,19 +51,19 @@ class TorrentEngineProxy(
     private val scope = context.childScope()
     private val connectivityAware = DefaultConnectivityAware(context.childScope(), isClientBound)
 
-    // cache downloader in case clients always get the same downloader proxy instance.
-    private var currentDownloader: TorrentDownloader? = null
+    private val currentDownloader = MutableStateFlow<TorrentDownloader?>(null)
 
-    private val downloaderProxy = flow<TorrentDownloader> {
-        val newDownloader = anitorrent.await().getDownloader()
-        if (currentDownloader == null || newDownloader !== currentDownloader) {
-            emit(newDownloader)
-            currentDownloader = newDownloader
+    init {
+        scope.launch {
+            anitorrent.await().downloaderFlow.collect {
+                currentDownloader.value = it
+            }
         }
     }
-        .distinctUntilChanged()
-        .map { TorrentDownloaderProxy(it, connectivityAware, scope.coroutineContext) }
-        .stateIn(scope, SharingStarted.Lazily, null)
+
+    private val downloaderProxy by lazy {
+        TorrentDownloaderProxy(currentDownloader, connectivityAware, scope.coroutineContext)
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -114,6 +108,6 @@ class TorrentEngineProxy(
     }
 
     override fun getDownlaoder(): IRemoteTorrentDownloader {
-        return runBlocking { downloaderProxy.filterNotNull().first() }
+        return downloaderProxy
     }
 }

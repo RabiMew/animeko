@@ -32,7 +32,6 @@ import org.jetbrains.compose.resources.stringResource
 fun TvSettingsRoute(
     viewModel: TvSettingsViewModel,
     modifier: Modifier = Modifier,
-    onCheckUpdate: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -76,6 +75,5 @@ fun TvSettingsRoute(
             val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
             viewModel.onIntent(TvSettingsIntent.ImportRegex(text))
         },
-        onCheckUpdate = onCheckUpdate,
     )
 }

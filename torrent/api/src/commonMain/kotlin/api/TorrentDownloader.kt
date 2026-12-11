@@ -109,13 +109,17 @@ class TorrentDownloaderConfig(
      */
     val downloadRateLimitBytes: Int = 0,
     /**
-     * 0 means unlimited
+     * 所有 torrent 和连接共享的上传总速度上限, 0 means unlimited
      */
     val uploadRateLimitBytes: Int = 0,
     /**
      * share ratio limit, 100 = 1.0
      */
     val shareRatioLimit: Int = 200,
+    /**
+     * 同时做种的 torrent 数量上限.
+     */
+    val activeSeeds: Int = 4,
     /**
      * 额外的 tracker 服务器, 将在 BT 下载开始前与内置 tracker 一起添加
      */

@@ -16,10 +16,12 @@ import me.him188.ani.app.navigation.AniNavigator
 import me.him188.ani.app.navigation.CommentThreadTarget
 import me.him188.ani.app.navigation.SettingsTab
 import me.him188.ani.app.navigation.SubjectDetailPlaceholder
+import me.him188.ani.app.platform.LocalContext
+import me.him188.ani.app.platform.navigation.rememberAsyncBrowserNavigator
 
 /**
  * 通知可以跳转的位置: 详情底部的按钮, 列表行的操作 (见 [NotificationInlineAction]), 点击账号安全通知时去的账号设置,
- * 以及当前版本无法完整显示某条通知时提示用户去的软件更新设置.
+ * 以及当前版本无法完整显示某条通知时提示用户去的 GitHub 发布页.
  */
 @Immutable
 class NotificationActions(
@@ -47,16 +49,24 @@ class NotificationActions(
     }
 }
 
+private const val PERSONAL_RELEASES_URL = "https://github.com/RabiMew/animeko/releases/latest"
+
 @Composable
-fun rememberNotificationActions(navigator: AniNavigator): NotificationActions = remember(navigator) {
-    NotificationActions(
-        onOpenEpisode = { subjectId, episodeId -> navigator.navigateEpisodeDetails(subjectId, episodeId) },
-        onOpenSubject = { subjectId, placeholder -> navigator.navigateSubjectDetails(subjectId, placeholder) },
-        onOpenPerson = { navigator.navigatePersonDetails(it) },
-        onOpenCharacter = { navigator.navigateCharacterDetails(it) },
-        onOpenCommentThread = { target, commentId, replyId -> navigator.navigateCommentThread(target, commentId, replyId) },
-        onReauthorizeBangumi = { navigator.navigateBangumiAuthorize() },
-        onOpenAccountSettings = { navigator.navigateSettings(SettingsTab.PROFILE) },
-        onCheckUpdate = { navigator.navigateSettings(SettingsTab.UPDATE) },
-    )
+fun rememberNotificationActions(navigator: AniNavigator): NotificationActions {
+    val context = LocalContext.current
+    val browserNavigator = rememberAsyncBrowserNavigator()
+    return remember(navigator, context, browserNavigator) {
+        NotificationActions(
+            onOpenEpisode = { subjectId, episodeId -> navigator.navigateEpisodeDetails(subjectId, episodeId) },
+            onOpenSubject = { subjectId, placeholder -> navigator.navigateSubjectDetails(subjectId, placeholder) },
+            onOpenPerson = { navigator.navigatePersonDetails(it) },
+            onOpenCharacter = { navigator.navigateCharacterDetails(it) },
+            onOpenCommentThread = { target, commentId, replyId ->
+                navigator.navigateCommentThread(target, commentId, replyId)
+            },
+            onReauthorizeBangumi = { navigator.navigateBangumiAuthorize() },
+            onOpenAccountSettings = { navigator.navigateSettings(SettingsTab.PROFILE) },
+            onCheckUpdate = { browserNavigator.openBrowser(context, PERSONAL_RELEASES_URL) },
+        )
+    }
 }

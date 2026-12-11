@@ -733,7 +733,7 @@ private fun NotificationHeadedDetail(
 }
 
 /**
- * 当前版本可能无法完整显示这条通知, 提示用户更新. "检查更新" 前往软件更新设置.
+ * 当前版本可能无法完整显示这条通知, 提示用户更新. "检查更新" 前往 GitHub 发布页.
  */
 @Composable
 private fun UpdateHint(onCheckUpdate: () -> Unit) {

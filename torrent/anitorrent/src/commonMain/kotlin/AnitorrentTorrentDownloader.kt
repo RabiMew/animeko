@@ -310,7 +310,8 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
             }
         }
 
-        if (fastResumeFile.exists()) {
+        val hasFastResumeFile = fastResumeFile.exists()
+        if (hasFastResumeFile) {
             logger.info { "start_download: including fastResumeFile: ${fastResumeFile.absolutePath}" }
             addInfo.setResumeDataPath(fastResumeFile.absolutePath)
         }
@@ -320,10 +321,16 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
             throw IllegalStateException("Failed to start download, native failed")
         }
 
+        val removalAlertNames = when (val torrentData = info.data) {
+            is AnitorrentTorrentData.MagnetUri -> magnetRemovalAlertNames(torrentData.uri)
+            is AnitorrentTorrentData.TorrentFile -> emptySet()
+        }
+
         return@withHandleTaskQueue AnitorrentDownloadSession(
             handle,
             saveDir,
             fastResumeFile = fastResumeFile,
+            removalAlertNames = removalAlertNames,
             onClose = { native.releaseHandle(handle) },
             onPostClose = { openSessions.value -= data.data.contentHashCode().toString() },
             onDelete = {
@@ -341,6 +348,9 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
             },
             parentCoroutineContext = parentCoroutineContext,
         ).also {
+            if (info.data is AnitorrentTorrentData.TorrentFile || hasFastResumeFile) {
+                it.captureRemovalAlertMetadataName()
+            }
             openSessions.value += data.data.contentHashCode().toString() to it // 放进去之后才能处理 alert
             val trackers = (builtinTrackers + extraTrackers).distinct()
             logger.info { "[${it.handleId}] AnitorrentDownloadSession created, adding ${trackers.size} trackers (${extraTrackers.size} extra)" }
@@ -378,6 +388,106 @@ abstract class AnitorrentTorrentDownloader<THandle : TorrentHandle, TAddInfo : T
         logger.info { "AnitorrentDownloadSession closing" }
         scope.cancel()
         httpFileDownloader.close()
+    }
+}
+
+
+internal fun magnetRemovalAlertNames(uri: String): Set<String> {
+    val query = uri.substringAfter('?', "")
+    if (query.isEmpty()) return emptySet()
+
+    val result = mutableSetOf<String>()
+    for (part in query.split('&')) {
+        val rawName = part.substringBefore('=')
+        val rawValue = part.substringAfter('=', "")
+        if (rawName.isEmpty()) continue
+
+        val suffix = rawName.substringAfter('.', "")
+        val name = if (suffix.isNotEmpty() && suffix.all(Char::isDigit)) {
+            rawName.substringBefore('.')
+        } else {
+            rawName
+        }
+        val value = decodeMagnetComponent(rawValue)
+        when (name.lowercase()) {
+            "dn" -> if (value.isNotEmpty()) result += value
+            "xt" -> result += infoHashRemovalAlertNames(value)
+        }
+    }
+    return result
+}
+
+private fun infoHashRemovalAlertNames(xt: String): Set<String> {
+    val lowercase = xt.lowercase()
+    return when {
+        lowercase.startsWith("urn:btih:") -> {
+            val hash = lowercase.removePrefix("urn:btih:")
+            when (hash.length) {
+                40 -> setOf(hash)
+                32 -> base32InfoHashToHex(hash)?.let(::setOf).orEmpty()
+                else -> emptySet()
+            }
+        }
+
+        lowercase.startsWith("urn:btmh:") -> {
+            val hash = lowercase.removePrefix("urn:btmh:")
+            if (hash.startsWith("1220") && hash.length == 68) {
+                setOf(hash.substring(4))
+            } else {
+                emptySet()
+            }
+        }
+
+        else -> emptySet()
+    }
+}
+
+private fun decodeMagnetComponent(value: String): String {
+    if (!value.any { it == '%' || it == '+' }) return value
+
+    val bytes = ArrayList<Byte>(value.length)
+    var index = 0
+    while (index < value.length) {
+        when (val char = value[index]) {
+            '+' -> {
+                bytes += ' '.code.toByte()
+                index++
+            }
+
+            '%' -> {
+                val high = value.getOrNull(index + 1)
+                val low = value.getOrNull(index + 2)
+                val byte = if (high == null || low == null) null else "$high$low".toIntOrNull(16)
+                if (byte == null) {
+                    bytes += char.code.toByte()
+                    index++
+                } else {
+                    bytes += byte.toByte()
+                    index += 3
+                }
+            }
+
+            else -> {
+                bytes += char.toString().encodeToByteArray().toList()
+                index++
+            }
+        }
+    }
+    return bytes.toByteArray().decodeToString()
+}
+
+private fun base32InfoHashToHex(value: String): String? {
+    if (value.length != 32) return null
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    val bits = buildString(value.length * 5) {
+        for (char in value.uppercase()) {
+            val digit = alphabet.indexOf(char)
+            if (digit < 0) return null
+            append(digit.toString(2).padStart(5, '0'))
+        }
+    }
+    return bits.chunked(8).joinToString("") { byteBits ->
+        byteBits.toInt(2).toString(16).padStart(2, '0')
     }
 }
 

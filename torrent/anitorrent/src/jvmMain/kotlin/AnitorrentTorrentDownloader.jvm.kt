@@ -9,11 +9,17 @@
 
 package me.him188.ani.app.torrent.anitorrent
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import me.him188.ani.app.torrent.anitorrent.session.SwigPeerInfo
 import me.him188.ani.app.torrent.anitorrent.session.SwigTorrentAddInfo
 import me.him188.ani.app.torrent.anitorrent.session.SwigTorrentHandle
@@ -24,6 +30,7 @@ import me.him188.ani.app.torrent.api.HttpFileDownloader
 import me.him188.ani.app.torrent.api.TorrentDownloaderConfig
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.logging.info
+import me.him188.ani.utils.logging.warn
 import org.openani.anitorrent.binding.event_listener_t
 import org.openani.anitorrent.binding.new_event_listener_t
 import org.openani.anitorrent.binding.peer_filter_t
@@ -33,6 +40,7 @@ import org.openani.anitorrent.binding.session_t
 import org.openani.anitorrent.binding.torrent_resume_data_t
 import org.openani.anitorrent.binding.torrent_state_t
 import org.openani.anitorrent.binding.torrent_stats_t
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 
 internal fun TorrentDownloaderConfig.toSessionSettings(): session_settings_t {
@@ -44,7 +52,7 @@ internal fun TorrentDownloaderConfig.toSessionSettings(): session_settings_t {
         download_rate_limit = config.downloadRateLimitBytes
         upload_rate_limit = config.uploadRateLimitBytes
         share_ratio_limit = config.shareRatioLimit
-        active_seeds = 0
+        active_seeds = config.activeSeeds
         connections_limit = 200
         listOf(
             "router.utorrent.com:6881",
@@ -184,13 +192,12 @@ internal class SwigAnitorrentTorrentDownloader(
                     it.onTorrentRemoved()
                 }
             } else {
-                // torrent_removed_alerts 事件处理时其 handle 可能已经无效
-                // 但是它的 torrent_name 还是有效的
-                // 在这里 runBlocking 是没问题的, 因为 on_torrent_removed 一定只会在 actualTorrentInfo 之后调用
-                runBlocking(Dispatchers.IO) {
-                    openSessions.value.values.firstOrNull { session ->
-                        session.getName() == torrentName
-                    }
+                // torrent_removed_alerts 事件处理时其 handle 可能已经无效, 但 torrent_name 仍然有效.
+                // torrent_name 在元数据可用时是元数据名称, 否则磁力链接使用 dn 或 info hash; 必须在这里同步匹配, 不能挂起事件循环.
+                openSessions.value.values.firstOrNull { session ->
+                    session.isClosing &&
+                            !session.isRemovalAlertAcknowledged &&
+                            session.matchesRemovalAlertName(torrentName)
                 }?.onTorrentRemoved()
             }
         }
@@ -209,17 +216,58 @@ internal class SwigAnitorrentTorrentDownloader(
     init {
         native.native.set_new_event_listener(newEventListener)
         native.native.set_peer_filter(nativePeerFilter)
-        scope.launch(Dispatchers.IO) {
-            while (isActive) {
-                eventSignal.receive() // await new events
-                native.native.process_events(eventListener) // can block thread
-            }
+    }
+
+    private val eventProcessingJob: Job = scope.launch(Dispatchers.IO) {
+        while (isActive) {
+            eventSignal.receive() // await new events
+            native.native.process_events(eventListener) // can block thread
         }
     }
 
+    private val closed = AtomicBoolean(false)
+
     override fun close() {
-        native.native.remove_listener() // must remove, before gc-ing this object
+        if (!closed.compareAndSet(false, true)) return
+
+        val sessions = openSessions.value.values
+        if (sessions.isNotEmpty()) {
+            val sessionsClosed = runBlocking {
+                withTimeoutOrNull(10_000) {
+                    coroutineScope {
+                        sessions.map { session ->
+                            launch(Dispatchers.IO) {
+                                try {
+                                    session.close()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Throwable) {
+                                    AnitorrentTorrentDownloader.logger.warn(e) { "Failed to close anitorrent session ${session.handleId}" }
+                                }
+                            }
+                        }.joinAll()
+                    }
+                    true
+                } ?: false
+            }
+            if (!sessionsClosed) {
+                AnitorrentTorrentDownloader.logger.warn { "Timed out waiting for anitorrent sessions to close" }
+            }
+        }
+
+        native.native.remove_listener() // must remove, before closing this object
         native.native.set_peer_filter(null) // clear filter
+        val eventLoopFinished = runBlocking {
+            withTimeoutOrNull(5000) {
+                eventProcessingJob.cancelAndJoin()
+                true
+            } ?: false
+        }
+        if (eventLoopFinished) {
+            native.native.delete()
+        } else {
+            AnitorrentTorrentDownloader.logger.warn { "Timed out waiting for anitorrent event processing to stop" }
+        }
         super.close()
     }
 }

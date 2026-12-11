@@ -14,7 +14,12 @@ import android.os.DeadObjectException
 import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import me.him188.ani.app.domain.torrent.IDisposableHandle
@@ -38,16 +43,18 @@ import me.him188.ani.utils.logging.logger
 import kotlin.coroutines.CoroutineContext
 
 class TorrentDownloaderProxy(
-    private val delegate: TorrentDownloader,
+    private val delegateFlow: StateFlow<TorrentDownloader?>,
     private val connectivityAware: ConnectivityAware,
     context: CoroutineContext,
 ) : IRemoteTorrentDownloader.Stub() {
     private val logger = logger<TorrentDownloaderProxy>()
     private val scope = context.childScope()
 
+    private suspend fun awaitDelegate(): TorrentDownloader = delegateFlow.filterNotNull().first()
+
     override fun getTotalStatus(flow: ITorrentDownloaderStatsCallback?): IDisposableHandle {
         val job = scope.launch(Dispatchers.IO_) {
-            delegate.totalStats.collect {
+            delegateFlow.filterNotNull().flatMapLatest { it.totalStats }.collect {
                 if (!connectivityAware.isConnected) return@collect
 
                 try {
@@ -71,7 +78,7 @@ class TorrentDownloaderProxy(
     }
 
     override fun getVendor(): PTorrentLibInfo {
-        val vendor = delegate.vendor
+        val vendor = runBlocking { awaitDelegate() }.vendor
 
         return PTorrentLibInfo(
             vendor.vendor,
@@ -95,7 +102,7 @@ class TorrentDownloaderProxy(
                 cont.resumeWithException(throwable.toRemoteContinuationException())
             } + Dispatchers.IO_,
         ) {
-            val result = delegate.fetchTorrent(uri, timeoutSeconds)
+            val result = awaitDelegate().fetchTorrent(uri, timeoutSeconds)
             if (!connectivityAware.isConnected) return@launch
             cont.resume(result.toParceled())
         }
@@ -117,7 +124,7 @@ class TorrentDownloaderProxy(
                 cont.resumeWithException(throwable.toRemoteContinuationException())
             } + Dispatchers.IO_,
         ) {
-            val result = delegate.startDownload(withContext(Dispatchers.IO_) { data.toEncodedTorrentInfo() })
+            val result = awaitDelegate().startDownload(withContext(Dispatchers.IO_) { data.toEncodedTorrentInfo() })
             if (!connectivityAware.isConnected) return@launch
             cont.resume(TorrentSessionProxy(result, connectivityAware, scope.coroutineContext))
         }
@@ -129,17 +136,17 @@ class TorrentDownloaderProxy(
     override fun getSaveDirForTorrent(data: PEncodedTorrentInfo?): String? {
         if (data == null) return null
 
-        val path = delegate.getSaveDirForTorrent(data.toEncodedTorrentInfo())
+        val path = runBlocking { awaitDelegate() }.getSaveDirForTorrent(data.toEncodedTorrentInfo())
         return path.absolutePath
     }
 
     override fun listSaves(): Array<String> {
-        val saves = delegate.listSaves()
+        val saves = runBlocking { awaitDelegate() }.listSaves()
 
         return saves.map { it.absolutePath }.toTypedArray()
     }
 
     override fun close() {
-        delegate.close()
+        delegateFlow.value?.close()
     }
 }

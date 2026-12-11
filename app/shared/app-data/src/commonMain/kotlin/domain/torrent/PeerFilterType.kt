@@ -44,6 +44,29 @@ class PeerClientFilter(patternRegex: String) : PeerFilter {
     }
 }
 
+object PeerLocalNetworkFilter : PeerFilter {
+    private val filters = listOf(
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "127.0.0.0/8",
+        "100.64.0.0/10",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+        "fec0::/10",
+    ).map(::PeerIpFilter)
+
+    override fun shouldBlock(info: PeerInfo): Boolean {
+        return filters.any { it.shouldBlock(info) }
+    }
+
+    override fun describe(): String {
+        return "PeerLocalNetworkFilter"
+    }
+}
+
 object PeerInvalidIdFilter : PeerFilter {
     private const val FINGERPRINT_TRIM = '-'
 

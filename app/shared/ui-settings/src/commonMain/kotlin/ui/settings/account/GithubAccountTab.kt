@@ -72,6 +72,7 @@ import me.him188.ani.app.ui.lang.settings_account_developer_apply_limit
 import me.him188.ani.app.ui.lang.settings_account_developer_badge_certified
 import me.him188.ani.app.ui.lang.settings_account_developer_badge_pending
 import me.him188.ani.app.ui.lang.settings_account_developer_benefit
+import me.him188.ani.app.ui.lang.settings_account_developer_benefit_ad_free_note
 import me.him188.ani.app.ui.lang.settings_account_developer_description
 import me.him188.ani.app.ui.lang.settings_account_developer_group
 import me.him188.ani.app.ui.lang.settings_account_developer_load_failed
@@ -307,11 +308,17 @@ private fun DeveloperCertificationCard(status: CertificationStatus?) {
                     Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    stringResource(Lang.settings_account_developer_benefit),
-                    Modifier.padding(start = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(
+                        stringResource(Lang.settings_account_developer_benefit),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        stringResource(Lang.settings_account_developer_benefit_ad_free_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
