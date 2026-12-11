@@ -9,6 +9,7 @@
 
 package me.him188.ani.app.torrent.anitorrent
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -239,6 +240,8 @@ internal class SwigAnitorrentTorrentDownloader(
                             launch(Dispatchers.IO) {
                                 try {
                                     session.close()
+                                } catch (e: CancellationException) {
+                                    throw e
                                 } catch (e: Throwable) {
                                     AnitorrentTorrentDownloader.logger.warn(e) { "Failed to close anitorrent session ${session.handleId}" }
                                 }

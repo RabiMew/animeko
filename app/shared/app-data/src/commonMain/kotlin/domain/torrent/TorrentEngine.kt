@@ -34,7 +34,6 @@ import me.him188.ani.app.torrent.api.peer.PeerFilter
 import me.him188.ani.app.torrent.api.peer.PeerInfo
 import me.him188.ani.datasources.api.source.MediaSourceLocation
 import me.him188.ani.utils.coroutines.childScope
-import me.him188.ani.utils.coroutines.onReplacement
 import me.him188.ani.utils.io.SystemPath
 import me.him188.ani.utils.ktor.ScopedHttpClient
 import me.him188.ani.utils.logging.debug
@@ -75,7 +74,7 @@ interface TorrentEngine : AutoCloseable {
     suspend fun canServe(uri: String): Boolean = true
 
     /**
-     * 创建一个下载器. 若已经有一个下载器在运行, 则会返回同一个下载器.
+     * 创建一个下载器. 若下载器已创建, 则返回当前实例; 配置变化导致重建后会返回新实例.
      *
      * 返回的 [TorrentDownloader] 不应当被[关闭][TorrentDownloader.close].
      * 如过关闭了, 下次调用 [getDownloader] 仍然会返回同一个已经被关闭的实例.
@@ -142,7 +141,7 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
             logger.warn(e) { "Failed to create TorrentDownloader $type, retrying later" }
             true
         }
-        .onReplacement {
+        .onReplacementAfterEmit {
             closeInstance(it)
         }
         .stateIn(scope, SharingStarted.Lazily, null)
@@ -199,6 +198,17 @@ abstract class AbstractTorrentEngine<Downloader : TorrentDownloader, Config : An
         } catch (e: Throwable) {
             throw TorrentDownloaderInitializationException(cause = e)
         }
+    }
+}
+
+private fun <T> Flow<T>.onReplacementAfterEmit(
+    onReplace: suspend (T) -> Unit,
+): Flow<T> = flow {
+    var last: T? = null
+    collect { value ->
+        emit(value)
+        last?.let { onReplace(it) }
+        last = value
     }
 }
 
